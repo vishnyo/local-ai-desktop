@@ -164,14 +164,17 @@ llm.generate(req: Omit<Extract<LlmRequest,{type:'generate'}>,'type'>, onEvent: (
 llm.abort(id: string): void
 model.onStatus(cb: (s: ModelStatus) => void): () => void
 type ModelStatus = { state: 'none' | 'loading' | 'ready' | 'crashed' | 'error'; modelPath?: string; message?: string }
-// main
-createLlmSupervisor(deps: { fork: (entry: string) => ChildLike; sendPortToRenderer: (port: unknown) => void;
-                            onStatus: (s: ModelStatus) => void }): { start(): void; load(path: string): void; restart(): void }
+// main (ModelStatus lives in protocol.ts with a zod schema, because it crosses main → renderer)
+createLlmSupervisor<Port>(deps: { fork: () => ChildLike; createChannel: () => { port1: Port; port2: Port };
+                                  sendPortToRenderer: (port: Port) => void; onStatus: (s: ModelStatus) => void }):
+  { start(): void; connectRenderer(): void; load(path: string): void; restart(): void; stop(): void; getStatus(): ModelStatus }
+// connectRenderer() runs on every page load: one end goes to the LLM process as ControlRequest {type:'connect'},
+// the other to the window over the 'llm:port' channel.
 // renderer
 createChunkBatcher(flush: (id: string, text: string) => void, schedule?: (cb: () => void) => void): { push(id: string, text: string): void; flushNow(): void }
 ```
 
-- [ ] Supervisor tests with a fake `ChildLike`: start forks once and sends a port; `load` sends `{type:'load'}`;
+- [ ] Supervisor tests with a fake `ChildLike`: start forks once; connectRenderer sends one port to each side; `load` sends `{type:'load'}`;
       child `exit` with non-zero code → status `crashed`; `restart` forks again, sends a new port and reloads the last path.
 - [ ] Chunk batcher tests: 100 pushes in one frame → one flush with joined text; `flushNow` flushes pending;
       separate ids are not merged.

@@ -9,8 +9,6 @@ const id = z.string().min(1)
 
 const ChatTurn = z.object({ role: z.enum(['user', 'assistant']), text: z.string() })
 
-export const DEFAULT_PARAMS = { temperature: 0.7, maxTokens: 1024 } as const
-
 const GenerateParams = z.object({
   temperature: z.number().min(0).max(2),
   maxTokens: z.int().positive()
@@ -58,6 +56,13 @@ const ControlEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('load-failed'), message: z.string() })
 ])
 
+/** main → renderer: where the model is in its lifecycle. */
+const ModelStatus = z.object({
+  state: z.enum(['none', 'loading', 'ready', 'crashed', 'error']),
+  modelPath: z.string().optional(),
+  message: z.string().optional()
+})
+
 export type ChatTurn = z.infer<typeof ChatTurn>
 export type GenerateParams = z.infer<typeof GenerateParams>
 export type LlmRequest = z.infer<typeof LlmRequest>
@@ -65,6 +70,7 @@ export type GenerateRequest = Extract<LlmRequest, { type: 'generate' }>
 export type LlmEvent = z.infer<typeof LlmEvent>
 export type ControlRequest = z.infer<typeof ControlRequest>
 export type ControlEvent = z.infer<typeof ControlEvent>
+export type ModelStatus = z.infer<typeof ModelStatus>
 
 function parser<T>(schema: z.ZodType<T>): (raw: unknown) => T | null {
   return (raw) => {
@@ -77,3 +83,4 @@ export const parseLlmRequest = parser(LlmRequest)
 export const parseLlmEvent = parser(LlmEvent)
 export const parseControlRequest = parser(ControlRequest)
 export const parseControlEvent = parser(ControlEvent)
+export const parseModelStatus = parser(ModelStatus)

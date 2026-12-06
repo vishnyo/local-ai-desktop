@@ -4,6 +4,7 @@ import {
   parseControlRequest,
   parseLlmEvent,
   parseLlmRequest,
+  parseModelStatus,
   type LlmEvent,
   type LlmRequest
 } from './protocol'
@@ -94,5 +95,15 @@ describe('control messages', () => {
       message: 'no file'
     })
     expect(parseControlEvent({ type: 'ready' })).toBeNull()
+  })
+})
+
+describe('parseModelStatus', () => {
+  it('accepts known states and rejects unknown ones', () => {
+    expect(parseModelStatus({ state: 'ready', modelPath: 'fake' })).toEqual({
+      state: 'ready',
+      modelPath: 'fake'
+    })
+    expect(parseModelStatus({ state: 'sleeping' })).toBeNull()
   })
 })

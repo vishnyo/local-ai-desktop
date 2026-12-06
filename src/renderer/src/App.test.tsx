@@ -1,18 +1,21 @@
 import { render, screen } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
-import type { DesktopApi } from '../../shared/api'
+import { describe, expect, it } from 'vitest'
 import { App } from './App'
-
-const api: DesktopApi = { versions: { electron: '45.6.1', chrome: '140.0', node: '24.0.0' } }
+import { installFakeApi } from './test-api'
 
 describe('App', () => {
-  beforeEach(() => {
-    Object.defineProperty(window, 'api', { value: api, configurable: true })
+  it('shows the model status and runtime versions from the preload API', () => {
+    installFakeApi({ state: 'ready', modelPath: 'fake' })
+    render(<App />)
+    expect(screen.getByRole('status')).toHaveTextContent('Model ready · fake')
+    expect(screen.getByText(/Electron 45\.6\.1/)).toBeInTheDocument()
   })
 
-  it('renders the app title and runtime versions from the preload API', () => {
+  it('explains how to start with the fake engine when no model is ready', () => {
+    installFakeApi({ state: 'none' })
     render(<App />)
-    expect(screen.getByRole('heading', { name: 'Local AI Desktop' })).toBeInTheDocument()
-    expect(screen.getByText(/Electron 45\.6\.1/)).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('No model')
+    expect(screen.getByText(/LLM_ENGINE=fake/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
   })
 })
