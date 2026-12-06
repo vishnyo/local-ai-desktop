@@ -8,17 +8,10 @@ import { parseControlRequest, type ControlEvent } from '../shared/protocol'
 import type { LlmEngine } from './engine'
 import { FakeEngine } from './fake-engine'
 import { createLlmHost } from './host'
+import { NodeLlamaEngine } from './node-llama-engine'
 
-/** Used until the real engine lands (next milestone), so the app tells the user why nothing loads. */
-const noEngine: LlmEngine = {
-  load: () =>
-    Promise.reject(
-      new Error('Real models are not supported yet. Start the app with LLM_ENGINE=fake.')
-    ),
-  generate: () => Promise.reject(new Error('No model is loaded'))
-}
-
-const engine = process.env['LLM_ENGINE'] === 'fake' ? new FakeEngine() : noEngine
+const engine: LlmEngine =
+  process.env['LLM_ENGINE'] === 'fake' ? new FakeEngine() : new NodeLlamaEngine()
 let rendererPort: MessagePortMain | null = null
 const host = createLlmHost(engine, (event) => rendererPort?.postMessage(event))
 

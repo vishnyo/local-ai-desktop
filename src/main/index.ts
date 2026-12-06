@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   ipcMain,
   MessageChannelMain,
+  type IpcMainInvokeEvent,
   session,
   shell,
   utilityProcess
@@ -63,10 +64,18 @@ void app.whenReady().then(() => {
     callback(false)
   )
 
-  ipcMain.handle('model:get-status', () => llm.getStatus())
+  // Only the app's own window may call these.
+  const fromMainWindow = (event: IpcMainInvokeEvent): boolean =>
+    event.sender === mainWindow?.webContents
+  ipcMain.handle('model:get-status', (event) => (fromMainWindow(event) ? llm.getStatus() : null))
+  ipcMain.handle('model:restart', (event) => {
+    if (fromMainWindow(event)) llm.restart()
+  })
+
   llm.start()
-  // Until the model picker exists, the fake engine is the only model; it is loaded right away.
-  if (process.env['LLM_ENGINE'] === 'fake') llm.load('fake')
+  // Until the model picker exists, the model comes from the environment.
+  const modelPath = process.env['LLM_ENGINE'] === 'fake' ? 'fake' : process.env['LLM_MODEL_PATH']
+  if (modelPath) llm.load(modelPath)
 
   createWindow()
 

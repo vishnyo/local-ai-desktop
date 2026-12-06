@@ -17,7 +17,8 @@ export function installFakeApi(status: ModelStatus = { state: 'ready', modelPath
       onStatus: (listener: (s: ModelStatus) => void) => {
         listener(status)
         return () => {}
-      }
+      },
+      restart: vi.fn()
     }
   } satisfies DesktopApi
   Object.defineProperty(window, 'api', { value: api, configurable: true })

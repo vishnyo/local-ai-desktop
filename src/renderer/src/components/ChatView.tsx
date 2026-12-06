@@ -114,8 +114,9 @@ function EmptyState({ status }: { status: ModelStatus }): React.JSX.Element {
       <p>A private chat with a language model that runs on this computer.</p>
       {status.state !== 'ready' && (
         <p className={styles.hint}>
-          No model is ready yet. This build supports only the fake engine: start the app with{' '}
-          <code>LLM_ENGINE=fake npm run dev</code>.
+          No model is ready yet. Until the model picker is built, start the app with{' '}
+          <code>LLM_MODEL_PATH=/path/to/model.gguf npm run dev</code>, or with{' '}
+          <code>LLM_ENGINE=fake</code> to try it without a model.
         </p>
       )}
     </div>

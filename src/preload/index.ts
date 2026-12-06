@@ -77,6 +77,9 @@ const api: DesktopApi = {
       statusListeners.add(listener)
       listener(lastStatus)
       return () => statusListeners.delete(listener)
+    },
+    restart() {
+      void ipcRenderer.invoke('model:restart')
     }
   }
 }

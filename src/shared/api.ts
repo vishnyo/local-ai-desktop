@@ -14,5 +14,7 @@ export interface DesktopApi {
   readonly model: {
     /** Calls `listener` with the current status, then on every change. Returns an unsubscribe function. */
     onStatus(listener: (status: ModelStatus) => void): () => void
+    /** Starts a fresh model process and loads the last model again (after a crash). */
+    restart(): void
   }
 }

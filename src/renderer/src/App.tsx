@@ -10,6 +10,11 @@ const STATUS_TEXT = {
   error: 'Model failed to load'
 } as const
 
+/** Last part of a path, for both / and \\ separators. */
+function fileName(path: string): string {
+  return path.split(/[\\/]/).at(-1) ?? path
+}
+
 export function App(): React.JSX.Element {
   const { versions } = window.api
   const status = useModelStatus()
@@ -17,10 +22,19 @@ export function App(): React.JSX.Element {
     <div className={styles.shell}>
       <ChatView status={status} />
       <footer className={styles.footer}>
-        <span role="status">
+        <span role="status" className={styles.status}>
           {STATUS_TEXT[status.state]}
-          {status.modelPath && ` · ${status.modelPath}`}
+          {status.modelPath && ` · ${fileName(status.modelPath)}`}
           {status.message && ` · ${status.message}`}
+          {status.state === 'crashed' && (
+            <button
+              type="button"
+              className={styles.restart}
+              onClick={() => window.api.model.restart()}
+            >
+              Restart
+            </button>
+          )}
         </span>
         <span>
           Electron {versions.electron} · Chromium {versions.chrome} · Node {versions.node}
