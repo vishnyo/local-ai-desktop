@@ -1,0 +1,5 @@
+# Keep LF everywhere (Windows checkouts would otherwise get CRLF and fail the Prettier check).
+* text=auto eol=lf
+*.png binary
+*.icns binary
+*.ico binary
