@@ -2,6 +2,22 @@
 
 > For agentic workers: implement task by task (superpowers:executing-plans). Steps use `- [ ]` checkboxes.
 > Stop after each **milestone** for review before starting the next one.
+> After each milestone, before the review stop, write a walkthrough page for the author: see "Walkthrough pages".
+
+## Walkthrough pages
+
+The author learns the code milestone by milestone, so each finished milestone gets a teaching page.
+
+- One self-contained HTML file per milestone: `learn/m<N>-<topic>.html` (existing: `m1-scaffold`, `m2-streaming`,
+  `m3-real-model`, `m4-saved-chats`). `learn/` is gitignored; the pages are not part of the product.
+- Must open offline by double-click: inline CSS, no web fonts, CDN or scripts from the network. Copy the style
+  and the milestone menu from the latest page, and add the new page to the menu on every page.
+- Content: a line map of the data flow, then each stop with the real code (file and line), what it does and
+  why; the ideas behind the design with likely interview questions and answers; weak spots, each with its
+  effect and a fix; hands-on exercises. Check every code excerpt, test name and claim against the code.
+- Backup: copy the pages to `pet-projects/local-ai-desktop-learn/` in the author's private repo
+  `vishnyo/resume`, then commit and push there. On a fresh clone, `learn/` is empty: get the earlier pages
+  from that folder first.
 
 **Goal:** a desktop chat with a local LLM (Electron + React + TypeScript), tokens streamed from a separate LLM
 process with Stop, chats saved locally, tested and built in CI, ready to be made public.
