@@ -223,7 +223,7 @@ D is added and must get everything and write. Same result on two runs.
 - Escape hatch, from the source only (not in the README): `host.fork(indexerKeys, { key: base.core.key, length })`
   in `apply` moves the base to new indexers from a confirmed length. In the "not removable" cases it worked on
   every try: the base forked to the survivors, the removal then went through, `signedLength` moved again, and D
-  caught up. With all indexers on two devices it failed 3 times out of 4 (`BLOCK_NOT_AVAILABLE`).
+  caught up. With all indexers on two devices it failed 7 times out of 8 (`BLOCK_NOT_AVAILABLE`).
 
 **Indexer choice: indexers kept odd.** The indexers are the first k devices by join order, where k is the
 largest odd number up to the number of devices: 1 of 2, 3 of 3, 3 of 4. `apply` works this out from `devices/`
