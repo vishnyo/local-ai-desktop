@@ -18,9 +18,8 @@ The author learns the code milestone by milestone, so each finished milestone ge
 - Content: a line map of the data flow, then each stop with the real code (file and line), what it does and
   why; the ideas behind the design with likely interview questions and answers; weak spots, each with its
   effect and a fix; hands-on exercises. Check every code excerpt, test name and claim against the code.
-- Backup: copy the pages to `pet-projects/local-ai-desktop-learn/` in the author's private repo
-  `vishnyo/resume`, then commit and push there. On a fresh clone, `learn/` is empty: get the earlier pages
-  from that folder first.
+- Backup: copy the pages to the author's private notes repo (ask the author where), then commit and push
+  there. On a fresh clone, `learn/` is empty: get the earlier pages from that backup first.
 
 **Goal:** a desktop chat with a local LLM (Electron + React + TypeScript), tokens streamed from a separate LLM
 process with Stop, chats saved locally, tested and built in CI, ready to be made public.
