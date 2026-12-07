@@ -1,4 +1,6 @@
-import { useAppSelector } from '../store/hooks'
+import { fileName } from '../format'
+import { useAppDispatch, useAppSelector } from '../store/hooks'
+import { setupOpened } from '../store/modelSlice'
 import styles from './StatusBar.module.css'
 
 const STATUS_TEXT = {
@@ -9,12 +11,8 @@ const STATUS_TEXT = {
   error: 'Model failed to load'
 } as const
 
-/** Last part of a path, for both / and \\ separators. */
-function fileName(path: string): string {
-  return path.split(/[\\/]/).at(-1) ?? path
-}
-
 export function StatusBar(): React.JSX.Element {
+  const dispatch = useAppDispatch()
   const status = useAppSelector((s) => s.model.status)
   const stats = useAppSelector((s) => s.generation.lastStats)
   const { versions } = window.api
@@ -35,6 +33,9 @@ export function StatusBar(): React.JSX.Element {
             Restart
           </button>
         )}
+        <button type="button" className={styles.restart} onClick={() => dispatch(setupOpened())}>
+          {status.modelPath ? 'Change model' : 'Choose model'}
+        </button>
       </span>
       {tokensPerSecond !== null && (
         <span title="Speed of the last answer">

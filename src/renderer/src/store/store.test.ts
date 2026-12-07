@@ -1,3 +1,4 @@
+import type { UnknownAction } from '@reduxjs/toolkit'
 import { describe, expect, it, vi } from 'vitest'
 import type { Chat } from '../../../shared/chat'
 import type { ModelStatus } from '../../../shared/protocol'
@@ -13,7 +14,16 @@ import {
   userMessageAdded
 } from './chatsSlice'
 import { ended, generationReducer, started, stopRequested } from './generationSlice'
-import { modelStatusChanged } from './modelSlice'
+import {
+  downloadEnded,
+  downloadProgressed,
+  downloadStarted,
+  modelReducer,
+  modelStatusChanged,
+  selectShowSetup,
+  setupClosed,
+  setupOpened
+} from './modelSlice'
 import { connectStore, createAppStore } from './store'
 import { deleteChat, newChat, sendMessage, stopGeneration } from './thunks'
 
@@ -334,5 +344,34 @@ describe('persistence', () => {
     await settle()
     expect(fake.api.chats.save).toHaveBeenCalledTimes(2)
     error.mockRestore()
+  })
+})
+
+describe('model slice', () => {
+  it('follows one download at a time and ignores progress of another one', () => {
+    let s = modelReducer(undefined, downloadStarted('a'))
+    expect(s.download).toEqual({ id: 'a', done: 0, total: 0 })
+    expect(modelReducer(s, downloadStarted('b'))).toBe(s)
+    expect(modelReducer(s, downloadProgressed({ id: 'b', done: 1, total: 2 }))).toBe(s)
+    s = modelReducer(s, downloadProgressed({ id: 'a', done: 1, total: 2 }))
+    expect(s.download).toEqual({ id: 'a', done: 1, total: 2 })
+    s = modelReducer(s, downloadEnded({ ok: false, reason: 'failed', message: 'boom' }))
+    expect(s.download).toBeNull()
+    expect(s.downloadError).toEqual({ reason: 'failed', message: 'boom' })
+  })
+
+  it('shows the setup screen without a model, while downloading, or when opened', () => {
+    const show = (status: ModelStatus, ...actions: UnknownAction[]) =>
+      selectShowSetup({
+        model: actions.reduce(modelReducer, modelReducer(undefined, modelStatusChanged(status)))
+      })
+    expect(show({ state: 'none' })).toBe(true)
+    expect(show({ state: 'error', message: 'bad file' })).toBe(true)
+    expect(show({ state: 'none' }, setupClosed())).toBe(false)
+    expect(show(ready)).toBe(false)
+    expect(show(ready, setupOpened())).toBe(true)
+    expect(show(ready, downloadStarted('a'))).toBe(true)
+    // Choosing a model (it starts loading) closes the screen again.
+    expect(show(ready, setupOpened(), modelStatusChanged({ state: 'loading' }))).toBe(false)
   })
 })

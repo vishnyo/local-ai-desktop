@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   MessageChannelMain,
   type IpcMainInvokeEvent,
@@ -14,6 +15,9 @@ import llmEntry from '../llm/index?modulePath'
 import { createChatStore } from './chat-store'
 import { registerIpc } from './ipc'
 import { createLlmSupervisor } from './llm-supervisor'
+import { createModelFiles, readSystemInfo } from './model-files'
+import { downloadWithNodeLlama } from './node-llama-download'
+import { createSettingsStore } from './settings'
 import { isAllowedNavigation, isExternalWebLink, secureWebPreferences } from './window-security'
 
 const devServerUrl = process.env['ELECTRON_RENDERER_URL']
@@ -60,22 +64,50 @@ function createWindow(): void {
   else void window.loadFile(indexFile)
 }
 
-void app.whenReady().then(() => {
+async function pickModelFile(): Promise<string | null> {
+  const options = {
+    title: 'Choose a GGUF model',
+    properties: ['openFile' as const],
+    filters: [{ name: 'GGUF model', extensions: ['gguf'] }]
+  }
+  const result = mainWindow
+    ? await dialog.showOpenDialog(mainWindow, options)
+    : await dialog.showOpenDialog(options)
+  return result.canceled ? null : (result.filePaths[0] ?? null)
+}
+
+void app.whenReady().then(async () => {
   // The app never needs camera, microphone, notifications, etc.
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) =>
     callback(false)
   )
 
+  const userData = app.getPath('userData')
+  const modelsDir = join(userData, 'models')
+  const modelFiles = createModelFiles({
+    modelsDir,
+    download: downloadWithNodeLlama,
+    systemInfo: () => readSystemInfo(modelsDir),
+    settings: createSettingsStore(join(userData, 'settings.json')),
+    load: (modelPath) => llm.load(modelPath),
+    onProgress: (progress) => mainWindow?.webContents.send('model:download-progress', progress),
+    pickFile: pickModelFile
+  })
+
   registerIpc({
     handle: (channel, listener) => ipcMain.handle(channel, listener),
     isTrusted: (event: IpcMainInvokeEvent) => event.sender === mainWindow?.webContents,
-    chats: createChatStore(join(app.getPath('userData'), 'chats')),
-    llm
+    chats: createChatStore(join(userData, 'chats')),
+    llm,
+    modelFiles
   })
 
   llm.start()
-  // Until the model picker exists, the model comes from the environment.
-  const modelPath = process.env['LLM_ENGINE'] === 'fake' ? 'fake' : process.env['LLM_MODEL_PATH']
+  // The fake engine and LLM_MODEL_PATH are for development; users get the model they chose last time.
+  const modelPath =
+    process.env['LLM_ENGINE'] === 'fake'
+      ? 'fake'
+      : (process.env['LLM_MODEL_PATH'] ?? (await modelFiles.rememberedModel()))
   if (modelPath) llm.load(modelPath)
 
   createWindow()

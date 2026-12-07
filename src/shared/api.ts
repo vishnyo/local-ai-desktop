@@ -1,5 +1,12 @@
 import type { Chat } from './chat'
-import type { GenerateRequest, LlmEvent, ModelStatus } from './protocol'
+import type {
+  CatalogInfo,
+  DownloadProgress,
+  DownloadResult,
+  GenerateRequest,
+  LlmEvent,
+  ModelStatus
+} from './protocol'
 
 /**
  * The only surface the renderer gets from the preload script (`window.api`).
@@ -17,6 +24,18 @@ export interface DesktopApi {
     onStatus(listener: (status: ModelStatus) => void): () => void
     /** Starts a fresh model process and loads the last model again (after a crash). */
     restart(): void
+    /** The built-in model list, this computer's RAM and free disk, and which models are downloaded. */
+    catalog(): Promise<CatalogInfo>
+    /**
+     * Downloads a catalog model (or uses the file if it is already there), then main loads it and
+     * remembers it for the next start. Resolves when the download ends, however it ends.
+     */
+    download(id: string): Promise<DownloadResult>
+    cancelDownload(): void
+    /** Opens a file dialog for the user's own .gguf; main loads and remembers it. Null if cancelled. */
+    pickFile(): Promise<string | null>
+    /** Calls `listener` while a download runs. Returns an unsubscribe function. */
+    onDownloadProgress(listener: (progress: DownloadProgress) => void): () => void
   }
   /** Saved chats, one file per chat in the app's data folder. */
   readonly chats: {
