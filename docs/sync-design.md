@@ -154,6 +154,14 @@ Rules:
   it. The README says so. (Builder's call.)
 - **Limit:** a removed device keeps what it already synced and still knows the encryption key. The firewall
   keeps it from getting new data, but there's no key rotation. The README says so.
+- **Removal is two steps in `apply`** (the author, 2026-12-07, after the spike):
+  1. `remove-device` always deletes `devices/<writerKey>`. From then on the firewall rejects that device, and
+     `apply` ignores any operation whose writer isn't in `devices/`.
+  2. `host.removeWriter` is called only when `host.removeable(key)` is true.
+- **When the first of two devices is lost**, Autobase can't remove it. It stays a writer inside Autobase, and
+  confirmation (`signedLength`) stops. It is blocked all the same: it's off the device list, its connections
+  are refused, and its operations are ignored. Chats keep syncing, and a new device can still join. There's no
+  `host.fork` recovery in Milestone 7. The README states this limit.
 
 ### Storage and privacy
 
