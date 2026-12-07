@@ -20,7 +20,7 @@ const Message = z.object({
   error: z.string().optional()
 })
 
-const Chat = z.object({
+export const Chat = z.object({
   schemaVersion: z.literal(1),
   id: ChatId,
   title: z.string().max(200),
