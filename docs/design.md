@@ -121,7 +121,8 @@ Renderer (React + RTK)  ──preload API (contextBridge)──  MessagePort  �
 
 ## Process decisions (2026-12-06)
 
-- CI runs from the first milestone: Linux on pull requests, macOS/Windows/Linux on `main`.
+- CI runs from the first milestone, on macOS, Windows and Linux. At first pull requests ran on Linux only; since
+  2026-12-07 they run all three, so a bug on one platform shows up before the merge.
 - AI help is shown openly: commits carry `Co-Authored-By: Claude`; the README says the app was built with
   Claude Code, with every milestone designed and reviewed by the author.
 - Milestones are built in order; each ends with a review before the next one starts.
