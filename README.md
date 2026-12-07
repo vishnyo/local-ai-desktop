@@ -120,8 +120,8 @@ protocol, the LLM host (stream, stop, busy, failure), the supervisor, chat and s
 file; get one with
 `npx node-llama-cpp pull --dir ./models hf:bartowski/SmolLM2-135M-Instruct-GGUF:Q8_0` (about 140 MB).
 
-[CI](.github/workflows/ci.yml) runs format check, lint, typecheck, tests and build on every pull request (Linux),
-and on macOS, Windows and Linux on `main`. On the same platforms it also loads that 140 MB model in the real
+[CI](.github/workflows/ci.yml) runs format check, lint, typecheck, tests and build on macOS, Windows
+and Linux, for every pull request and on `main`. On the same platforms it also loads that 140 MB model in the real
 engine and streams and stops an answer.
 
 ## Limits

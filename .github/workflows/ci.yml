@@ -16,8 +16,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Pull requests run on Linux only; main runs on all three desktop platforms.
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","macos-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        # Pull requests too, so a bug on one platform shows up before the merge, not after.
+        os: [ubuntu-latest, macos-latest, windows-latest]
     env:
       # Unit and component tests do not start Electron, so skip the binary download.
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'push' && fromJSON('["ubuntu-latest","macos-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+        os: [ubuntu-latest, macos-latest, windows-latest]
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       # A 140 MB model: weak answers, but enough to prove that loading, streaming and abort work.
