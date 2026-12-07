@@ -10,10 +10,12 @@ describe('App status bar', () => {
     expect(screen.getByText(/Electron 45\.6\.1/)).toBeInTheDocument()
   })
 
-  it('explains how to start with the fake engine when no model is ready', () => {
+  it('without a model, shows the model choice; back in the chat, Send waits for a model', async () => {
     renderApp({ state: 'none' })
     expect(screen.getByRole('status')).toHaveTextContent('No model')
-    expect(screen.getByText(/LLM_MODEL_PATH=/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Choose a model' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Back to chats' }))
+    expect(screen.getByText(/Choose one with “Choose model” in the status bar/)).toBeInTheDocument()
     expect(screen.getByText('No model is ready yet.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
   })

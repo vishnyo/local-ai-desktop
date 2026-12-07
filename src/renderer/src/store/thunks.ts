@@ -1,5 +1,5 @@
 import { DEFAULT_PARAMS } from '../../../shared/defaults'
-import type { ChatTurn, LlmEvent } from '../../../shared/protocol'
+import type { ChatTurn, DownloadResult, LlmEvent } from '../../../shared/protocol'
 import { createChunkBatcher } from '../llm/chunk-batcher'
 import {
   assistantChunkAppended,
@@ -13,6 +13,7 @@ import {
   type ChatMessage
 } from './chatsSlice'
 import { ended, started, stopRequested } from './generationSlice'
+import { downloadEnded, downloadStarted } from './modelSlice'
 import type { AppThunk } from './store'
 
 export const loadChats =
@@ -113,4 +114,36 @@ export const stopGeneration =
     if (status !== 'generating' || requestId === undefined) return
     dispatch(stopRequested())
     api.llm.abort(requestId)
+  }
+
+/** Downloads (or reuses) a catalog model. Main loads it when done; the status then moves to `loading`. */
+export const downloadModel =
+  (id: string): AppThunk<Promise<void>> =>
+  async (dispatch, getState, { api }) => {
+    if (getState().model.download) return
+    dispatch(downloadStarted(id))
+    let result: DownloadResult
+    try {
+      result = await api.model.download(id)
+    } catch (error) {
+      result = { ok: false, reason: 'failed', message: String(error) }
+    }
+    dispatch(downloadEnded(result))
+  }
+
+export const cancelDownload =
+  (): AppThunk =>
+  (_dispatch, getState, { api }) => {
+    if (getState().model.download) api.model.cancelDownload()
+  }
+
+/** Opens the file dialog; main loads the picked file. */
+export const pickModelFile =
+  (): AppThunk<Promise<void>> =>
+  async (_dispatch, _getState, { api }) => {
+    try {
+      await api.model.pickFile()
+    } catch (error) {
+      console.error('Could not open the model file', error)
+    }
   }

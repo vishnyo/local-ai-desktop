@@ -4,6 +4,7 @@
  * the other side is a separate program, so its messages are treated as untrusted input.
  */
 import { z } from 'zod'
+import type { CatalogModel, SystemInfo } from './models'
 
 const id = z.string().min(1)
 
@@ -63,6 +64,47 @@ const ModelStatus = z.object({
   message: z.string().optional()
 })
 
+/** main → renderer: the model list for the setup screen. */
+const CatalogInfo: z.ZodType<CatalogInfo> = z.object({
+  models: z.array(
+    z.object({
+      id,
+      name: z.string(),
+      uri: z.string(),
+      sizeBytes: z.number().nonnegative(),
+      minRamGb: z.number().positive(),
+      note: z.string(),
+      recommended: z.literal(true).optional()
+    })
+  ),
+  system: z.object({
+    totalRamBytes: z.number().nonnegative(),
+    freeDiskBytes: z.number().nonnegative()
+  }),
+  downloadedIds: z.array(id)
+})
+
+/** main → renderer while a model downloads. */
+const DownloadProgress = z.object({
+  id,
+  done: z.number().nonnegative(),
+  total: z.number().nonnegative()
+})
+
+/** main → renderer: how a download ended. On success main has already started loading the model. */
+const DownloadResult = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), reason: z.enum(['cancelled', 'failed']), message: z.string() })
+])
+
+export interface CatalogInfo {
+  models: CatalogModel[]
+  system: SystemInfo
+  /** Catalog models whose file is already in the models folder. */
+  downloadedIds: string[]
+}
+export type DownloadProgress = z.infer<typeof DownloadProgress>
+export type DownloadResult = z.infer<typeof DownloadResult>
 export type ChatTurn = z.infer<typeof ChatTurn>
 export type GenerateParams = z.infer<typeof GenerateParams>
 export type LlmRequest = z.infer<typeof LlmRequest>
@@ -84,3 +126,6 @@ export const parseLlmEvent = parser(LlmEvent)
 export const parseControlRequest = parser(ControlRequest)
 export const parseControlEvent = parser(ControlEvent)
 export const parseModelStatus = parser(ModelStatus)
+export const parseCatalogInfo = parser(CatalogInfo)
+export const parseDownloadProgress = parser(DownloadProgress)
+export const parseDownloadResult = parser(DownloadResult)

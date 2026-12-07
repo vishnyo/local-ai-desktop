@@ -2,8 +2,12 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { DesktopApi } from '../shared/api'
 import { parseChat, type Chat } from '../shared/chat'
 import {
+  parseCatalogInfo,
+  parseDownloadProgress,
+  parseDownloadResult,
   parseLlmEvent,
   parseModelStatus,
+  type DownloadProgress,
   type LlmEvent,
   type ModelStatus
 } from '../shared/protocol'
@@ -49,6 +53,13 @@ function setStatus(raw: unknown): void {
 ipcRenderer.on('model:status', (_event, raw: unknown) => setStatus(raw))
 void ipcRenderer.invoke('model:get-status').then(setStatus)
 
+const progressListeners = new Set<(progress: DownloadProgress) => void>()
+ipcRenderer.on('model:download-progress', (_event, raw: unknown) => {
+  const progress = parseDownloadProgress(raw)
+  if (!progress) return
+  for (const listener of progressListeners) listener(progress)
+})
+
 const api: DesktopApi = {
   versions: {
     electron: process.versions.electron,
@@ -81,6 +92,31 @@ const api: DesktopApi = {
     },
     restart() {
       void ipcRenderer.invoke('model:restart')
+    },
+    async catalog() {
+      const info = parseCatalogInfo(await ipcRenderer.invoke('model:catalog'))
+      if (!info) throw new Error('Main sent an invalid model catalog')
+      return info
+    },
+    async download(id) {
+      return (
+        parseDownloadResult(await ipcRenderer.invoke('model:download', id)) ?? {
+          ok: false,
+          reason: 'failed',
+          message: 'Main sent an invalid download result'
+        }
+      )
+    },
+    cancelDownload() {
+      void ipcRenderer.invoke('model:cancel-download')
+    },
+    async pickFile() {
+      const path: unknown = await ipcRenderer.invoke('model:pick-file')
+      return typeof path === 'string' ? path : null
+    },
+    onDownloadProgress(listener) {
+      progressListeners.add(listener)
+      return () => progressListeners.delete(listener)
     }
   },
   chats: {

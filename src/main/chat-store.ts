@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isChatId, parseChat, type Chat } from '../shared/chat'
+import { writeFileAtomic } from './atomic-write'
 
 export interface ChatStore {
   /** Every readable chat, newest first. A damaged or unknown file is skipped, not fatal. */
@@ -57,16 +57,7 @@ export function createChatStore(
     },
 
     async save(chat) {
-      const file = fileOf(chat.id)
-      await mkdir(dir, { recursive: true })
-      const temp = `${file}.${randomUUID()}.tmp`
-      try {
-        await writeFile(temp, JSON.stringify(chat), 'utf8')
-        await rename(temp, file)
-      } catch (error) {
-        await rm(temp, { force: true })
-        throw error
-      }
+      await writeFileAtomic(fileOf(chat.id), JSON.stringify(chat))
     },
 
     async remove(id) {

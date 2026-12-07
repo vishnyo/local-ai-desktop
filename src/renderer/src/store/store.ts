@@ -9,7 +9,7 @@ import type { DesktopApi } from '../../../shared/api'
 import { chatsReducer } from './chatsSlice'
 import { generationReducer } from './generationSlice'
 import { addListeners } from './listeners'
-import { modelReducer, modelStatusChanged } from './modelSlice'
+import { downloadProgressed, modelReducer, modelStatusChanged } from './modelSlice'
 import { loadChats } from './thunks'
 
 /** Everything the store's side effects need from outside, so tests can pass fakes. */
@@ -43,8 +43,13 @@ export function createAppStore(extra: StoreExtra) {
   return store
 }
 
-/** Loads saved chats and follows the model status. Returns a function that stops following. */
+/** Loads saved chats and follows the model status and downloads. Returns a function that stops following. */
 export function connectStore(store: AppStore, api: DesktopApi): () => void {
   void store.dispatch(loadChats())
-  return api.model.onStatus((status) => store.dispatch(modelStatusChanged(status)))
+  const stopStatus = api.model.onStatus((status) => store.dispatch(modelStatusChanged(status)))
+  const stopProgress = api.model.onDownloadProgress((p) => store.dispatch(downloadProgressed(p)))
+  return () => {
+    stopStatus()
+    stopProgress()
+  }
 }
