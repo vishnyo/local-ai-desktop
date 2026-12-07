@@ -168,6 +168,97 @@ Rules:
 `LOCAL_AI_PROFILE=b` gives a second instance its own data folder (`userData` with a `-b` suffix), so two
 instances run side by side on one computer. Every other path is unchanged.
 
+## Spike result (2026-12-07)
+
+Throwaway code, not committed. Windows 11, x64.
+
+**Versions used:** autobase 7.28.2, corestore 7.16.1, hyperswarm 4.17.2, hyperbee 2.27.3, blind-pairing 2.3.1
+(blind-pairing-core 2.10.1), hypercore 11.41.1, z32 1.1.0. Native: rocksdb-native 3.21.0, sodium-native 5.2.2,
+udx-native 1.22.3, fs-native-extensions 1.6.0, quickbit-native 2.4.9, simdle-native 1.3.10. Electron 45.6.1
+(Node 24.23.0 in the utility process), electron-builder 26.18.0.
+
+**Pass or fail:**
+
+- PASS: a packaged Windows build (`electron-builder --dir`) runs Corestore, Autobase with a Hyperbee view,
+  Hyperswarm and blind-pairing in an ESM utility process loaded from inside `app.asar`.
+- PASS: two packaged instances with their own data folders paired with a code over the public DHT in about
+  5 seconds, and each logged the other's entry.
+- PASS: removing a device that is gone for good, with indexers kept odd (below). With the other two setups some
+  cases stall.
+
+**asarUnpack list** (with `asar.smartUnpack: false`, so nothing else gets unpacked):
+
+```yaml
+- node_modules/rocksdb-native/prebuilds
+- node_modules/sodium-native/prebuilds
+- node_modules/udx-native/prebuilds
+- node_modules/fs-native-extensions/prebuilds
+- node_modules/quickbit-native/prebuilds
+- node_modules/simdle-native/prebuilds
+```
+
+- The packages ship prebuilds for every system plus `.bare` files for the Bare runtime: 173 MB unpacked. The
+  `files` filter `'!node_modules/*/prebuilds/**'` followed by `'node_modules/*/prebuilds/${platform}-${arch}/*.node'`
+  keeps only this system's six `.node` files (9.7 MB).
+- No loading problems. electron-builder's default smart unpack already unpacks all `.node` files. With nothing
+  unpacked at all, the app still started, because Electron copies a `.node` file out of the archive to a temp
+  folder on every start. The build still lists them, like node-llama-cpp.
+
+**Lost device.** Node, no network. Bases linked by direct replication streams, `ackInterval` 100 ms. Every case:
+all devices write, one closes for good, another appends `remove-device`, the survivors write again, then device
+D is added and must get everything and write. Same result on two runs.
+
+| Case                         | All indexers | First device only       | Indexers kept odd       |
+| ---------------------------- | ------------ | ----------------------- | ----------------------- |
+| 3 devices, C lost, B removes | pass         | pass                    | pass                    |
+| 3 devices, A lost, B removes | pass         | stalls: A not removable | pass                    |
+| 2 devices, B lost, A removes | stalls       | pass                    | pass                    |
+| 2 devices, A lost, B removes | stalls       | stalls: A not removable | stalls: A not removable |
+
+- "Stalls" means `signedLength` never moves past the removal. Writes still apply to the view in every stalled
+  case, and D still joins, catches up and writes. Only confirmation stops, so the unconfirmed part keeps growing.
+- With all indexers on two devices, the removal shows in the view but is never confirmed, because confirming
+  needs both indexers.
+- The last indexer can't be removed (`host.removeable(key)` is false).
+- Escape hatch, from the source only (not in the README): `host.fork(indexerKeys, { key: base.core.key, length })`
+  in `apply` moves the base to new indexers from a confirmed length. In the "not removable" cases it worked on
+  every try: the base forked to the survivors, the removal then went through, `signedLength` moved again, and D
+  caught up. With all indexers on two devices it failed 3 times out of 4 (`BLOCK_NOT_AVAILABLE`).
+
+**Indexer choice: indexers kept odd.** The indexers are the first k devices by join order, where k is the
+largest odd number up to the number of devices: 1 of 2, 3 of 3, 3 of 4. `apply` works this out from `devices/`
+after every `add-device` and `remove-device`, using `host.addWriter(key, { indexer })` to promote or demote. Why:
+
+- It passes every case that either other setup passes.
+- From three devices up, losing any single device can't block confirmation.
+- The one case it can't handle on its own is two devices where the first device is lost, and no setup handles
+  that. Writes still apply there. The build can recover it with `host.fork`, as a separate step once it has been
+  reviewed, because fork isn't documented.
+
+**API facts for the build:**
+
+- **Invite:** `BlindPairing.createInvite(base.key, { expires })` returns `{ id, invite, publicKey }`. `invite`
+  is 70 bytes (version, flags, seed, discovery key, expiry in seconds) and is 112 characters in z32, so it has to
+  be copied, not typed.
+- **Expiry and one use are up to the inviter.** blind-pairing checks neither. The member's `onadd(request)`
+  checks `request.inviteId` against `id`, calls `request.open(publicKey)` to get the joiner's `userData`, appends
+  `add-device`, then calls `request.confirm({ key: base.key, encryptionKey: base.encryptionKey })`.
+  `request.deny({ status: 3 })` means expired and `{ status: 2 }` means already used.
+- **The member's `onadd` can run twice for one joiner.** The request comes once through the DHT and once over
+  the connection. So `add-device` has to do nothing when the device is already there.
+- **The candidate's `onadd(result)` must return quickly.** It runs while protomux handles a batch of messages,
+  and that connection stays corked until it returns. Awaiting replication there (`waitForWritable`) deadlocks.
+  Open the base after it returns, with `result.key` and `result.encryptionKey`.
+- The joining device gets its writer key before it has the base key, with `Autobase.getLocalCore(store)`
+  (ready, read `.key`, close). It is the same key as `base.local.key` later.
+- **Replication:** `store.replicate(conn)` on every connection, and `base.wakeupProtocol.addStream(stream)` once
+  the base exists. The swarm key pair comes from `store.createKeyPair('hyperswarm')`, so it stays the same across
+  restarts and can be the swarm key in `devices/`.
+- `encrypt: true` on the first device creates the encryption key, readable afterwards as `base.encryptionKey`.
+- `host.addWriter(key, { indexer })` makes the writer an indexer unless you pass `indexer: false`. Calling it
+  again with a different `indexer` value promotes or demotes that writer.
+- Autobase acks every 10 s by default (`ackInterval`). That is how long confirmation can lag.
+
 ## Tests
 
 - **The base (no network).** Two or three Autobase instances in temp folders, connected with direct
