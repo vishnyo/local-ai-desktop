@@ -19,7 +19,7 @@ export default tseslint.config(
     }
   },
   {
-    files: ['src/{main,llm,preload,shared}/**/*.ts', '*.config.{mts,mjs}'],
+    files: ['src/{main,llm,preload,shared,sync}/**/*.ts', '*.config.{mts,mjs}'],
     languageOptions: { globals: globals.node }
   },
   {
