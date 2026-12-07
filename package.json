@@ -50,6 +50,8 @@
     "node": ">=24"
   },
   "dependencies": {
-    "node-llama-cpp": "3.22.4"
+    "@reduxjs/toolkit": "2.16.0",
+    "node-llama-cpp": "3.22.4",
+    "react-redux": "9.3.1"
   }
 }

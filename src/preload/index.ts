@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { DesktopApi } from '../shared/api'
+import { parseChat, type Chat } from '../shared/chat'
 import {
   parseLlmEvent,
   parseModelStatus,
@@ -80,6 +81,19 @@ const api: DesktopApi = {
     },
     restart() {
       void ipcRenderer.invoke('model:restart')
+    }
+  },
+  chats: {
+    async list() {
+      const raw: unknown = await ipcRenderer.invoke('chats:list')
+      if (!Array.isArray(raw)) return []
+      return raw.map(parseChat).filter((chat): chat is Chat => chat !== null)
+    },
+    async save(chat) {
+      await ipcRenderer.invoke('chats:save', chat)
+    },
+    async remove(id) {
+      await ipcRenderer.invoke('chats:remove', id)
     }
   }
 }
