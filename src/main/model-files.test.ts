@@ -41,7 +41,11 @@ describe('createModelFiles', () => {
     await rm(root, { recursive: true, force: true })
   })
 
-  function setup(download: DownloadFn, pickFile = vi.fn(async () => null as string | null)) {
+  function setup(
+    download: DownloadFn,
+    pickFile = vi.fn(async () => null as string | null),
+    removeDir?: (path: string) => Promise<void>
+  ) {
     const settings = createSettingsStore(join(root, 'settings.json'))
     const load = vi.fn()
     const progress: DownloadProgress[] = []
@@ -54,7 +58,8 @@ describe('createModelFiles', () => {
       load,
       onProgress: (p) => progress.push(p),
       pickFile,
-      now: () => (time += 50)
+      now: () => (time += 50),
+      ...(removeDir && { removeDir })
     })
     return { files, settings, load, progress, pickFile }
   }
@@ -110,6 +115,29 @@ describe('createModelFiles', () => {
     })
     expect(await readdir(modelsDir)).toEqual([])
     expect(ctx.load).not.toHaveBeenCalled()
+  })
+
+  it('a cleanup that fails (a file still locked on Windows) does not block the next download', async () => {
+    const fake = controllableDownload()
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let calls = 0
+    // The first removal (before the download) works; the cleanup after Cancel fails.
+    const removeDir = async (path: string) => {
+      if (++calls === 2) throw new Error('EBUSY: resource busy or locked')
+      await rm(path, { recursive: true, force: true })
+    }
+    const { files } = setup(fake.download, undefined, removeDir)
+    const first = files.download(model.id)
+    await tick()
+    files.cancelDownload()
+    expect(await first).toEqual({ ok: false, reason: 'cancelled', message: 'Download cancelled' })
+    expect(error).toHaveBeenCalledOnce()
+
+    const second = files.download(model.id)
+    await tick()
+    fake.finish('ok')
+    expect(await second).toEqual({ ok: true })
+    error.mockRestore()
   })
 
   it('a failed download reports why and removes the partial file', async () => {

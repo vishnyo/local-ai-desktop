@@ -86,6 +86,17 @@ describe('createLlmSupervisor', () => {
     expect(supervisor.getStatus()).toEqual({ state: 'ready', modelPath: '/m.gguf' })
   })
 
+  it('ignores "loaded" for a model that a newer load already replaced', () => {
+    const { supervisor, child, statuses } = setup()
+    supervisor.start()
+    supervisor.load('/a.gguf')
+    supervisor.load('/b.gguf')
+    child().emitMessage({ type: 'loaded', modelPath: '/a.gguf' })
+    expect(statuses.at(-1)).toEqual({ state: 'loading', modelPath: '/b.gguf' })
+    child().emitMessage({ type: 'loaded', modelPath: '/b.gguf' })
+    expect(statuses.at(-1)).toEqual({ state: 'ready', modelPath: '/b.gguf' })
+  })
+
   it('load-failed → status error with the message; invalid messages are ignored', () => {
     const { supervisor, child, statuses } = setup()
     supervisor.start()

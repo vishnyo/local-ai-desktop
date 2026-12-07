@@ -47,8 +47,11 @@ export function createLlmSupervisor<Port>(deps: LlmSupervisorDeps<Port>): LlmSup
       if (spawned !== child) return
       const event = parseControlEvent(raw)
       if (!event) return
-      if (event.type === 'loaded') setStatus({ state: 'ready', modelPath: event.modelPath })
-      else setStatus({ state: 'error', modelPath: lastModelPath, message: event.message })
+      // A model replaced by a newer load while it was loading is not the one the user wants.
+      if (event.type === 'loaded') {
+        if (event.modelPath === lastModelPath)
+          setStatus({ state: 'ready', modelPath: event.modelPath })
+      } else setStatus({ state: 'error', modelPath: lastModelPath, message: event.message })
     })
     spawned.on('exit', (code) => {
       if (spawned !== child) return
