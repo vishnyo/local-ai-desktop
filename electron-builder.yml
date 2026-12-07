@@ -1,0 +1,52 @@
+# Installers for macOS (Apple Silicon), Windows and Linux. Unsigned: see the README for what that means.
+appId: io.github.vishnyo.local-ai-desktop
+productName: Local AI Desktop
+executableName: local-ai-desktop
+artifactName: ${name}-${version}-${os}-${arch}.${ext}
+directories:
+  output: release
+
+# electron-vite output. package.json and production node_modules are always added by electron-builder.
+files:
+  - out/**
+  # node-llama-cpp's prebuilt llama.cpp binaries: keep only this OS and CPU architecture...
+  - '!node_modules/node-llama-cpp/bins/**'
+  - 'node_modules/node-llama-cpp/bins/${os}-${arch}*/**'
+  - '!node_modules/node-llama-cpp/llama/localBuilds/**'
+  - 'node_modules/node-llama-cpp/llama/localBuilds/${os}-${arch}*/**'
+  - '!node_modules/@node-llama-cpp/*/bins/**'
+  - 'node_modules/@node-llama-cpp/${os}-${arch}*/bins/**'
+  # ...and leave out CUDA (about 500 MB). Vulkan still uses NVIDIA and AMD GPUs; otherwise the CPU runs it.
+  - '!node_modules/@node-llama-cpp/*-cuda*/**'
+
+# Native binaries cannot be loaded from inside an asar archive.
+asar: true
+asarUnpack:
+  - node_modules/node-llama-cpp/bins
+  - node_modules/node-llama-cpp/llama/localBuilds
+  - node_modules/@node-llama-cpp/*
+
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  category: public.app-category.productivity
+  # Ad-hoc signature: no Apple Developer ID, but without any signature Apple Silicon reports the app as damaged.
+  identity: '-'
+
+win:
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+
+linux:
+  target:
+    - target: AppImage
+      arch: x64
+  category: Utility
+
+publish: null
