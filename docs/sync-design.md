@@ -170,7 +170,8 @@ instances run side by side on one computer. Every other path is unchanged.
 
 ## Spike result (2026-12-07)
 
-Throwaway code, not committed. Windows 11, x64.
+Throwaway code, not committed. Windows 11, x64. The packaging result covers Windows x64 only: macOS arm64
+and Linux x64 were not packaged or tested, though the repo builds all three.
 
 **Versions used:** autobase 7.28.2, corestore 7.16.1, hyperswarm 4.17.2, hyperbee 2.27.3, blind-pairing 2.3.1
 (blind-pairing-core 2.10.1), hypercore 11.41.1, z32 1.1.0. Native: rocksdb-native 3.21.0, sodium-native 5.2.2,
@@ -183,8 +184,11 @@ udx-native 1.22.3, fs-native-extensions 1.6.0, quickbit-native 2.4.9, simdle-nat
   Hyperswarm and blind-pairing in an ESM utility process loaded from inside `app.asar`.
 - PASS: two packaged instances with their own data folders paired with a code over the public DHT in about
   5 seconds, and each logged the other's entry.
-- PASS: removing a device that is gone for good, with indexers kept odd (below). With the other two setups some
-  cases stall.
+- PASS: removing a device that is gone for good, with indexers kept odd (below): three devices with any one
+  lost, and two devices with the second one lost. With the other two setups more cases stall.
+- FAIL (limit): two devices where the first device is lost, likely the common laptop and desktop case. No
+  setup handles it. Writes still apply and a new device still joins, but confirmation stops for good. Only
+  `host.fork` recovers it (below).
 
 **asarUnpack list** (with `asar.smartUnpack: false`, so nothing else gets unpacked):
 
@@ -200,6 +204,12 @@ udx-native 1.22.3, fs-native-extensions 1.6.0, quickbit-native 2.4.9, simdle-nat
 - The packages ship prebuilds for every system plus `.bare` files for the Bare runtime: 173 MB unpacked. The
   `files` filter `'!node_modules/*/prebuilds/**'` followed by `'node_modules/*/prebuilds/${platform}-${arch}/*.node'`
   keeps only this system's six `.node` files (9.7 MB).
+- `${platform}` is deliberately different from the `${os}` in the repo's existing node-llama-cpp lines.
+  `${platform}` expands to `win32`, `darwin` or `linux`, which matches the prebuild folder names (`win32-x64`),
+  while `${os}` gives `win`, `mac` or `linux`.
+- `smartUnpack: false` applies to the whole app, not only these modules. The repo currently relies on the
+  default smart unpack, so turning it off means checking that node-llama-cpp and any other native module are
+  still covered by `asarUnpack`.
 - No loading problems. electron-builder's default smart unpack already unpacks all `.node` files. With nothing
   unpacked at all, the app still started, because Electron copies a `.node` file out of the archive to a temp
   folder on every start. The build still lists them, like node-llama-cpp.
@@ -230,7 +240,8 @@ largest odd number up to the number of devices: 1 of 2, 3 of 3, 3 of 4. `apply` 
 after every `add-device` and `remove-device`, using `host.addWriter(key, { indexer })` to promote or demote. Why:
 
 - It passes every case that either other setup passes.
-- From three devices up, losing any single device can't block confirmation.
+- With three devices, losing any one of them didn't block confirmation. Only three were tested; four or more
+  (3 indexers of 4) were not run.
 - The one case it can't handle on its own is two devices where the first device is lost, and no setup handles
   that. Writes still apply there. The build can recover it with `host.fork`, as a separate step once it has been
   reviewed, because fork isn't documented.
