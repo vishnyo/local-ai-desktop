@@ -1,0 +1,49 @@
+import { useAppSelector } from '../store/hooks'
+import styles from './StatusBar.module.css'
+
+const STATUS_TEXT = {
+  none: 'No model',
+  loading: 'Loading model…',
+  ready: 'Model ready',
+  crashed: 'Model process crashed',
+  error: 'Model failed to load'
+} as const
+
+/** Last part of a path, for both / and \\ separators. */
+function fileName(path: string): string {
+  return path.split(/[\\/]/).at(-1) ?? path
+}
+
+export function StatusBar(): React.JSX.Element {
+  const status = useAppSelector((s) => s.model.status)
+  const stats = useAppSelector((s) => s.generation.lastStats)
+  const { versions } = window.api
+  const tokensPerSecond = stats && stats.ms > 0 ? (stats.tokens / stats.ms) * 1000 : null
+
+  return (
+    <footer className={styles.bar}>
+      <span role="status" className={styles.status}>
+        {STATUS_TEXT[status.state]}
+        {status.modelPath && ` · ${fileName(status.modelPath)}`}
+        {status.message && ` · ${status.message}`}
+        {status.state === 'crashed' && (
+          <button
+            type="button"
+            className={styles.restart}
+            onClick={() => window.api.model.restart()}
+          >
+            Restart
+          </button>
+        )}
+      </span>
+      {tokensPerSecond !== null && (
+        <span title="Speed of the last answer">
+          {tokensPerSecond.toFixed(1)} tokens/s · {stats?.tokens} tokens
+        </span>
+      )}
+      <span>
+        Electron {versions.electron} · Chromium {versions.chrome} · Node {versions.node}
+      </span>
+    </footer>
+  )
+}

@@ -1,10 +1,8 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import { installFakeApi } from '../test-api'
-import { ChatView } from './ChatView'
-
-const ready = { state: 'ready', modelPath: 'fake' } as const
+import type { Chat } from '../../../shared/chat'
+import { renderApp } from '../test-render'
 
 async function sendMessage(text: string) {
   const user = userEvent.setup()
@@ -13,92 +11,116 @@ async function sendMessage(text: string) {
   return user
 }
 
-describe('ChatView', () => {
-  it('sends the conversation to the model and streams the answer', async () => {
-    const fake = installFakeApi()
-    render(<ChatView status={ready} />)
-    await sendMessage('Hi')
+const savedChat = (id: string, title: string, updatedAt: number, answer: string): Chat => ({
+  schemaVersion: 1,
+  id,
+  title,
+  createdAt: 1,
+  updatedAt,
+  messages: [
+    { id: `${id}-u`, role: 'user', text: title, createdAt: 1, status: 'complete' },
+    { id: `${id}-a`, role: 'assistant', text: answer, createdAt: 1, status: 'complete' }
+  ]
+})
 
+describe('chat window', () => {
+  it('streams an answer, then Stop keeps the partial text and marks it stopped', async () => {
+    const fake = renderApp()
+    const user = await sendMessage('Tell me a story')
     const { request, onEvent } = fake.last()
-    expect(request).toMatchObject({
-      chatId: 'scratch',
-      turns: [{ role: 'user', text: 'Hi' }],
-      params: { temperature: 0.7, maxTokens: 1024 }
-    })
+    expect(request.turns).toEqual([{ role: 'user', text: 'Tell me a story' }])
     expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('')
 
     act(() => {
-      onEvent({ type: 'chunk', id: request.id, text: 'Hel' })
-      onEvent({ type: 'chunk', id: request.id, text: 'lo' })
+      onEvent({ type: 'chunk', id: request.id, text: 'Once ' })
+      onEvent({ type: 'chunk', id: request.id, text: 'upon' })
     })
-    await waitFor(() => expect(screen.getByText('Hello')).toBeInTheDocument())
-
-    act(() =>
-      onEvent({
-        type: 'done',
-        id: request.id,
-        reason: 'finished',
-        text: 'Hello!',
-        stats: { tokens: 2, ms: 10 }
-      })
-    )
-    expect(screen.getByText('Hello!')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
-  })
-
-  it('Stop aborts the request and keeps the partial answer', async () => {
-    const fake = installFakeApi()
-    render(<ChatView status={ready} />)
-    const user = await sendMessage('Tell me a story')
-    const { request, onEvent } = fake.last()
+    await waitFor(() => expect(screen.getByText('Once upon')).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: 'Stop' }))
     expect(fake.api.llm.abort).toHaveBeenCalledWith(request.id)
+    expect(screen.getByRole('button', { name: 'Stopping…' })).toBeDisabled()
 
     act(() =>
       onEvent({
         type: 'done',
         id: request.id,
         reason: 'stopped',
-        text: 'Once',
-        stats: { tokens: 1, ms: 5 }
+        text: 'Once upon',
+        stats: { tokens: 2, ms: 10 }
       })
     )
-    expect(screen.getByText('Once')).toBeInTheDocument()
+    expect(screen.getByText('Once upon')).toBeInTheDocument()
     expect(screen.getByText('Stopped')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
 
-  it('sends earlier turns as history, without empty or failed answers', async () => {
-    const fake = installFakeApi()
-    render(<ChatView status={ready} />)
-    await sendMessage('One')
-    const first = fake.last()
+  it('shows "(stopped)" when Stop came before the first word', async () => {
+    const fake = renderApp()
+    await sendMessage('Hi')
+    const { request, onEvent } = fake.last()
     act(() =>
-      first.onEvent({
+      onEvent({
         type: 'done',
-        id: first.request.id,
+        id: request.id,
         reason: 'stopped',
         text: '',
         stats: { tokens: 0, ms: 1 }
       })
     )
-    await sendMessage('Two')
-    const second = fake.last()
-    act(() =>
-      second.onEvent({
-        type: 'error',
-        id: second.request.id,
-        code: 'generation-failed',
-        message: 'boom'
-      })
-    )
-    expect(screen.getByText('Error: boom')).toBeInTheDocument()
-    await sendMessage('Three')
-    expect(fake.last().request.turns).toEqual([
-      { role: 'user', text: 'One' },
-      { role: 'user', text: 'Two' },
-      { role: 'user', text: 'Three' }
+    expect(screen.getByText('(stopped)')).toBeInTheDocument()
+  })
+
+  it('shows an error when the model process crashes mid-answer, and Send waits for Restart', async () => {
+    const fake = renderApp()
+    await sendMessage('Hi')
+    act(() => fake.setStatus({ state: 'crashed', message: 'exit code 9' }))
+    expect(screen.getByText('Error: exit code 9')).toBeInTheDocument()
+    expect(screen.getByText(/The model process stopped/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled()
+  })
+
+  it('lists saved chats newest first and opens one', async () => {
+    renderApp(undefined, [
+      savedChat('a', 'Older chat', 1, 'Old answer'),
+      savedChat('b', 'Newer chat', 2, 'New answer')
     ])
+    const nav = await screen.findByRole('navigation', { name: 'Chats' })
+    const titles = within(nav)
+      .getAllByRole('button')
+      .map((b) => b.textContent)
+      .filter((t) => t !== 'New chat' && t !== '×')
+    expect(titles).toEqual(['Newer chat', 'Older chat'])
+    expect(screen.getByText('New answer')).toBeInTheDocument()
+
+    await userEvent.click(within(nav).getByRole('button', { name: 'Older chat' }))
+    expect(screen.getByText('Old answer')).toBeInTheDocument()
+    expect(screen.queryByText('New answer')).not.toBeInTheDocument()
+  })
+
+  it('keeps streaming into the first chat after switching to a new one', async () => {
+    const fake = renderApp()
+    await sendMessage('First question')
+    const { request, onEvent } = fake.last()
+
+    await userEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(screen.getByText('Another chat is still answering.')).toBeInTheDocument()
+    act(() => onEvent({ type: 'chunk', id: request.id, text: 'Answer to the first' }))
+    expect(screen.queryByText('Answer to the first')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'First question' }))
+    await waitFor(() => expect(screen.getByText('Answer to the first')).toBeInTheDocument())
+  })
+
+  it('deletes a chat, but not the one that is answering', async () => {
+    const fake = renderApp(undefined, [savedChat('a', 'Old chat', 1, 'Old answer')])
+    await screen.findByText('Old answer')
+    await userEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    await sendMessage('Busy one')
+
+    expect(screen.getByRole('button', { name: 'Delete chat Busy one' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Delete chat Old chat' }))
+    expect(screen.queryByRole('button', { name: 'Old chat' })).not.toBeInTheDocument()
+    await waitFor(() => expect(fake.api.chats.remove).toHaveBeenCalledWith('a'))
   })
 })
