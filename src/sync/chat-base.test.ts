@@ -9,6 +9,7 @@ import Corestore from 'corestore'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Chat, Message } from '../shared/chat'
 import { autobaseForTest, getLocalWriterKey, openChatBase, type ChatBase } from './chat-base'
+import { readMessages } from './ops'
 
 const ACK_INTERVAL = 100
 const WAIT_MS = 10_000
@@ -261,6 +262,33 @@ describe('chats in the base', () => {
     }
   })
 
+  it('ignores put-chat and add-message written after the delete was seen', async () => {
+    // Concurrent ops are ordered by writer key, so the test above may apply B's ops before the delete.
+    // Here B appends only after it has the delete, so its ops come after it on every device.
+    const a = await createPeer('A')
+    const b = await joinPeer('B', a)
+    await a.base.saveLocalChat(chat('c', [message('m1', 'user', 1)]))
+    await waitFor('B has the chat', async () => (await chatIds(b)).includes('c'))
+    await a.base.deleteChat('c')
+    await waitFor('B sees the delete', () => b.base.isDeleted('c'))
+    await waitForSameView('both views equal')
+    const devices = await a.base.devices()
+
+    const raw = autobaseForTest(b.base)
+    await raw.append({ type: 'put-chat', id: 'c', title: 'back', createdAt: 1, updatedAt: 9999 })
+    await raw.append({ type: 'add-message', chatId: 'c', message: message('m2', 'user', 2) })
+    await b.base.saveLocalChat(chat('marker', []))
+    await waitFor('A has the marker', async () => (await chatIds(a)).includes('marker'))
+    await waitForSameView('both views equal')
+
+    for (const peer of [a, b]) {
+      expect(await peer.base.isDeleted('c')).toBe(true)
+      expect(await chatIds(peer)).toEqual(['marker'])
+      expect(await readMessages(autobaseForTest(peer.base).view, 'c')).toEqual([])
+      expect(await peer.base.devices()).toEqual(devices)
+    }
+  })
+
   it('takes the title with the latest updatedAt, ties broken by writer key', async () => {
     const a = await createPeer('A')
     const b = await joinPeer('B', a)
@@ -387,6 +415,21 @@ describe('removing devices', () => {
     const raw = autobaseForTest(b.base)
     const target = raw.length
     await waitFor('B confirms alone', () => raw.signedLength >= target)
+  })
+
+  it('ignores removing the last device, so the base keeps an indexer', async () => {
+    const a = await createPeer('A')
+    const devices = await a.base.devices()
+    await a.base.removeDevice(hex(a.base.localWriterKey))
+    await a.base.update()
+    expect(await a.base.devices()).toEqual(devices)
+
+    await a.base.saveLocalChat(chat('after', []))
+    await a.base.update()
+    expect(await chatIds(a)).toEqual(['after'])
+    const raw = autobaseForTest(a.base)
+    const target = raw.length
+    await waitFor('A still confirms', () => raw.signedLength >= target)
   })
 
   it('removes a lost device of three, and a new device catches up', async () => {

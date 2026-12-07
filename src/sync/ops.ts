@@ -171,6 +171,8 @@ async function applyOp(op: SyncOp, writer: string, view: Hyperbee, host: ApplyHo
     }
     case 'remove-device': {
       if (!(await view.get(deviceKey(op.writerKey)))) return
+      // Removing the last device would leave the base with no indexer, so it is ignored.
+      if ((await readDevices(view)).length <= 1) return
       await view.del(deviceKey(op.writerKey))
       await view.put(removedKey(op.writerKey), true)
       const key = Buffer.from(op.writerKey, 'hex')
