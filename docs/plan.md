@@ -447,10 +447,19 @@ View keys (Hyperbee, JSON values): `chats/<id>`, `messages/<chatId>/<createdAt p
 1 assistant>/<messageId>`, `deleted/<chatId>`, `devices/<writerKey>`.
 
 - [ ] Tests in temp folders. Bases are linked with direct streams (`a.replicate(true)` piped to
-      `b.replicate(false)`), then `await base.update()`. - Both write offline, then connect: `chats()` is equal on both, and every message appears once. - A question and its answer with the same `createdAt`: the question comes first. - Delete, then a late `add-message` and `put-chat` from the other device: the chat stays deleted. - Title is last writer wins by `updatedAt`, with ties broken by writer key. - An invalid op, such as `{type:'nope'}` or a bad chat id, is skipped and the view is unchanged. - After `remove-device`, that writer's later ops change nothing. - **Lost device:** three bases, C closed for good, B removes C, A and B keep syncing, and D added later
-      catches up. - **Review focus 1:** a base that left joins again and calls `saveLocalChat` for a chat the others
-      deleted: the chat stays deleted. - **Review focus 2:** `saveLocalChat` twice with the same chat appends nothing the second time (the
-      local writer length is unchanged).
+      `b.replicate(false)`), then `await base.update()`.
+  - Both write offline, then connect: `chats()` is equal on both, and every message appears once.
+  - A question and its answer with the same `createdAt`: the question comes first.
+  - Delete, then a late `add-message` and `put-chat` from the other device: the chat stays deleted.
+  - Title is last writer wins by `updatedAt`, with ties broken by writer key.
+  - An invalid op, such as `{type:'nope'}` or a bad chat id, is skipped and the view is unchanged.
+  - After `remove-device`, that writer's later ops change nothing.
+  - **Lost device:** three bases, C closed for good, B removes C, A and B keep syncing, and D added later
+    catches up.
+  - **Review focus 1:** a base that left joins again and calls `saveLocalChat` for a chat the others
+    deleted: the chat stays deleted.
+  - **Review focus 2:** `saveLocalChat` twice with the same chat appends nothing the second time (the
+    local writer length is unchanged).
 - [ ] Implement. `saveLocalChat` compares the chat with the view: `put-chat` if the title or `updatedAt`
       changed, then `add-message` for each missing message id. Run `npx vitest run src/sync`
       (expect FAIL, then PASS). Commit.
@@ -501,11 +510,20 @@ interface SyncSupervisor { turnOn(): void; join(code: string): void; createInvit
 interface SyncKeyStore { read(): Promise<string | null>; write(hex: string): Promise<void>; clear(): Promise<void> } // safeStorage file
 ```
 
-- [ ] Host tests with real bases in temp folders and a fake `send`: - `start` with a null key creates a base, emits `base-key`, then `status on` with one device. - On `update`, the host compares the chats before and after and emits only the changed `chat` and
-      `chat-deleted` events. - **Review focus 1:** on start, every local chat sent with `local-chat` that the base says is deleted
-      gets a `chat-deleted`. - `unwritable` emits `status removed`. - `leave` appends `remove-device` for itself, closes the base, deletes `dataDir` and emits `left`.
-- [ ] Supervisor tests with a fake child: - A crash gives `status error` and `restart()` forks again. **Review focus 2:** after a restart, it sends
-      `start`, then every chat again. - `getStatus()` returns the last status, for **Review focus 5**. - A `base-key` event is stored through `keyStore`, and `turnOff` clears it. - Nothing is forked while sync is off.
+- [ ] Host tests with real bases in temp folders and a fake `send`:
+  - `start` with a null key creates a base, emits `base-key`, then `status on` with one device.
+  - On `update`, the host compares the chats before and after and emits only the changed `chat` and
+    `chat-deleted` events.
+  - **Review focus 1:** on start, every local chat sent with `local-chat` that the base says is deleted
+    gets a `chat-deleted`.
+  - `unwritable` emits `status removed`.
+  - `leave` appends `remove-device` for itself, closes the base, deletes `dataDir` and emits `left`.
+- [ ] Supervisor tests with a fake child:
+  - A crash gives `status error` and `restart()` forks again. **Review focus 2:** after a restart, it sends
+    `start`, then every chat again.
+  - `getStatus()` returns the last status, for **Review focus 5**.
+  - A `base-key` event is stored through `keyStore`, and `turnOff` clears it.
+  - Nothing is forked while sync is off.
 - [ ] `LOCAL_AI_PROFILE=b` sets `userData` to `<userData>-b` before `app.whenReady` (`src/main/index.ts`). Run
       `npx vitest run src/sync src/main` (expect FAIL, then PASS). Commit.
 
@@ -517,8 +535,13 @@ interface SyncKeyStore { read(): Promise<string | null>; write(hex: string): Pro
 `sync:remove-device {writerKey}`, `sync:turn-off`, `sync:restart`. Events to the window: `sync:status`, and
 `chats:remote-change` carrying `{ type: 'chat'; chat: Chat } | { type: 'deleted'; chatId: string }`.
 
-- [ ] Tests with a fake supervisor and a temp chat store: - `chats:save` saves and forwards to `localChat`, and `chats:remove` removes and forwards to
-      `localDelete`. - A remote `chat` is written to its file and sent to the window, and is not forwarded back. - A remote deletion removes the file. **Review focus 4:** a later `chats:save` for that id is ignored. - Every `sync:*` argument is checked: a non-string code and a bad writer key throw. - Untrusted senders are refused.
+- [ ] Tests with a fake supervisor and a temp chat store:
+  - `chats:save` saves and forwards to `localChat`, and `chats:remove` removes and forwards to
+    `localDelete`.
+  - A remote `chat` is written to its file and sent to the window, and is not forwarded back.
+  - A remote deletion removes the file. **Review focus 4:** a later `chats:save` for that id is ignored.
+  - Every `sync:*` argument is checked: a non-string code and a bad writer key throw.
+  - Untrusted senders are refused.
 - [ ] Wire it up in `index.ts`: `startIfEnabled()` on start, stop on `will-quit`, and status sent on
       `did-finish-load`. Run `npx vitest run src/main` (expect FAIL, then PASS). Commit.
 
@@ -537,11 +560,20 @@ window.api.chats.onRemoteChange(l: (c: { type: 'chat'; chat: Chat } | { type: 'd
 chatsSlice: remoteChatMerged(chat: Chat), remoteChatDeleted(chatId: string)
 ```
 
-- [ ] Store tests: - `remoteChatMerged` adds missing messages by id in the sort order. A streaming message in that chat is
-      kept and stays last. - `remoteChatDeleted` removes the chat and moves the selection to another chat. **Review focus 4:** if
-      that chat is generating, the answer is aborted and nothing is saved for it. - Neither action triggers the save listener.
-- [ ] Devices panel (RTL with a fake `window.api`): - Off shows "Turn on sync" and "Join with code". - On lists devices with "this device", an online dot and Remove (not on this device), plus
-      "Invite a device", which shows the code and its expiry. - **Review focus 3:** a join error shows "This code is wrong or has expired" and the panel is back to off. - `removed` shows "This device was removed from sync". - **Review focus 5:** the status arrives on mount. - The status bar shows "Synced · 1 other device online" or "No other device online".
+- [ ] Store tests:
+  - `remoteChatMerged` adds missing messages by id in the sort order. A streaming message in that chat is
+    kept and stays last.
+  - `remoteChatDeleted` removes the chat and moves the selection to another chat. **Review focus 4:** if
+    that chat is generating, the answer is aborted and nothing is saved for it.
+  - Neither action triggers the save listener.
+- [ ] Devices panel (RTL with a fake `window.api`):
+  - Off shows "Turn on sync" and "Join with code".
+  - On lists devices with "this device", an online dot and Remove (not on this device), plus
+    "Invite a device", which shows the code and its expiry.
+  - **Review focus 3:** a join error shows "This code is wrong or has expired" and the panel is back to off.
+  - `removed` shows "This device was removed from sync".
+  - **Review focus 5:** the status arrives on mount.
+  - The status bar shows "Synced · 1 other device online" or "No other device online".
 - [ ] Run `npx vitest run src/renderer` (expect FAIL, then PASS). Commit.
 
 ### Task 20: Packaging, CI, docs, walkthrough
@@ -555,16 +587,24 @@ chatsSlice: remoteChatMerged(chat: Chat), remoteChatDeleted(chatId: string)
 - [ ] CI job `native-smoke` on three systems: `package:dir`, then the packaged executable with
       `ELECTRON_RUN_AS_NODE=1` runs `scripts/check-native.mjs`. The script loads the unpacked native modules
       and opens and closes a Corestore in a temp folder. Expected: exit 0 on all three.
-- [ ] README: a "Sync between your devices" section covering: - how to pair, remove a device and turn sync off; - what goes over the network and who sees what (the IP and topic hash on the DHT; contents are
-      encrypted); - the limits: both devices online at once; some networks block hole punching; a removed device keeps
-      what it has and doesn't learn about an offline removal; - the demo with two profiles.
-      Change the first line so it no longer says "Nothing you type leaves it" unconditionally.
-      `docs/design.md`: move P2P sync from Non-goals to a link to `docs/sync-design.md`.
-- [ ] Self-check: every README claim maps to code. Full check: `npm run format:check && npm run lint &&
-    npm run typecheck && npm test && npm run build`. Push the branch and open a PR. CI must be green on all
-      three systems. Commit.
-- [ ] Walkthrough `learn/m7-sync.html`: - the line map of a chat syncing from device A to device B; - each stop with real code; - interview ideas: why Autobase and why a deterministic apply, the indexer choice, tombstones, the
-      firewall; - weak spots and exercises.
-      Add it to `learn/index.html` and to every page's menu. Back it up to
-      `pet-projects/local-ai-desktop-learn/` in the private notes repo, then commit and push there.
-      **Review stop.**
+- [ ] README: a "Sync between your devices" section covering:
+  - how to pair, remove a device and turn sync off;
+  - what goes over the network and who sees what (the IP and topic hash on the DHT; contents are
+    encrypted);
+  - the limits: both devices online at once; some networks block hole punching; a removed device keeps
+    what it has and doesn't learn about an offline removal;
+  - the demo with two profiles.
+  - Change the first line so it no longer says "Nothing you type leaves it" unconditionally.
+  - `docs/design.md`: move P2P sync from Non-goals to a link to `docs/sync-design.md`.
+- [ ] Self-check: every README claim maps to code. Full check: format:check, lint, typecheck, test and build
+      (`npm run <script>` each). Rebase `feat/m7-sync` on `origin/main` (not pushed before, so nothing shared
+      changes), then push the branch and open a PR. CI must be green on all three systems. Commit.
+- [ ] Walkthrough `learn/m7-sync.html`:
+  - the line map of a chat syncing from device A to device B;
+  - each stop with real code;
+  - interview ideas: why Autobase and why a deterministic apply, the indexer choice, tombstones, the
+    firewall;
+  - weak spots and exercises.
+  - Add it to `learn/index.html` and to every page's menu. Back it up to
+    `pet-projects/local-ai-desktop-learn/` in the private notes repo, then commit and push there.
+    **Review stop.**
