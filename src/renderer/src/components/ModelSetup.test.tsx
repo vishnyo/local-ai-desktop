@@ -126,3 +126,28 @@ describe('model setup', () => {
     expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument()
   })
 })
+
+describe('changing the model', () => {
+  it('is not possible while a model loads or an answer streams', async () => {
+    const fake = renderApp({ state: 'loading', modelPath: '/m/a.gguf' })
+    const change = () => screen.getByRole('button', { name: 'Change model' })
+    expect(change()).toBeDisabled()
+
+    act(() => fake.setStatus({ state: 'ready', modelPath: '/m/a.gguf' }))
+    expect(change()).toBeEnabled()
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Message' }), 'Hi{Enter}')
+    expect(change()).toBeDisabled()
+    const { request, onEvent } = fake.last()
+    act(() =>
+      onEvent({
+        type: 'done',
+        id: request.id,
+        reason: 'finished',
+        text: 'Hello',
+        stats: { tokens: 1, ms: 1 }
+      })
+    )
+    expect(change()).toBeEnabled()
+  })
+})

@@ -25,6 +25,8 @@ export interface ModelFilesDeps {
   /** Shows the open-file dialog; null when the user cancels it. */
   pickFile: () => Promise<string | null>
   now?: () => number
+  /** Deletes a folder; defaults to `rm` with retries. */
+  removeDir?: (path: string) => Promise<void>
 }
 
 export interface ModelFiles {
@@ -66,6 +68,10 @@ const messageOf = (error: unknown): string =>
  */
 export function createModelFiles(deps: ModelFilesDeps): ModelFiles {
   const now = deps.now ?? Date.now
+  // Retries: on Windows a file can stay locked for a moment after its handle is closed.
+  const removeDir =
+    deps.removeDir ??
+    ((path: string) => rm(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   let active: AbortController | null = null
 
   const fileOf = (id: string): string => join(deps.modelsDir, `${id}.gguf`)
@@ -108,7 +114,7 @@ export function createModelFiles(deps: ModelFilesDeps): ModelFiles {
       }
 
       try {
-        await rm(partialDir, { recursive: true, force: true })
+        await removeDir(partialDir)
         await mkdir(partialDir, { recursive: true })
         report(0, model.sizeBytes, true)
         const file = await deps.download({
@@ -128,8 +134,11 @@ export function createModelFiles(deps: ModelFilesDeps): ModelFiles {
           return { ok: false, reason: 'cancelled', message: 'Download cancelled' }
         return { ok: false, reason: 'failed', message: messageOf(error) }
       } finally {
-        await rm(partialDir, { recursive: true, force: true })
         active = null
+        // A leftover folder is only wasted space; it is removed again before the next download.
+        await removeDir(partialDir).catch((error: unknown) =>
+          console.error(`Could not remove ${partialDir}: ${messageOf(error)}`)
+        )
       }
     },
 

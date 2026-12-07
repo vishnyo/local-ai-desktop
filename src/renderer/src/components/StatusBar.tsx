@@ -15,6 +15,10 @@ export function StatusBar(): React.JSX.Element {
   const dispatch = useAppDispatch()
   const status = useAppSelector((s) => s.model.status)
   const stats = useAppSelector((s) => s.generation.lastStats)
+  // Loading a model replaces the one in the LLM process: not while one loads or an answer streams.
+  const busy = useAppSelector(
+    (s) => s.model.status.state === 'loading' || s.generation.status !== 'idle'
+  )
   const { versions } = window.api
   const tokensPerSecond = stats && stats.ms > 0 ? (stats.tokens / stats.ms) * 1000 : null
 
@@ -33,7 +37,13 @@ export function StatusBar(): React.JSX.Element {
             Restart
           </button>
         )}
-        <button type="button" className={styles.restart} onClick={() => dispatch(setupOpened())}>
+        <button
+          type="button"
+          className={styles.restart}
+          disabled={busy}
+          title={busy ? 'Wait until the model has loaded and the answer has finished' : undefined}
+          onClick={() => dispatch(setupOpened())}
+        >
           {status.modelPath ? 'Change model' : 'Choose model'}
         </button>
       </span>

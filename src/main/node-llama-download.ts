@@ -17,5 +17,23 @@ export const downloadWithNodeLlama: DownloadFn = async ({
     skipExisting: false,
     onProgress: ({ downloadedSize, totalSize }) => onProgress(downloadedSize, totalSize)
   })
-  return downloader.download({ signal })
+
+  // Not passing `signal` on: node-llama-cpp would then start cancelling without waiting for it, and the
+  // caller could delete the folder while the downloader still holds its file open (EBUSY on Windows).
+  let cancelling: Promise<void> | null = null
+  const onAbort = (): void => {
+    cancelling = downloader.cancel()
+  }
+  signal.addEventListener('abort', onAbort, { once: true })
+  try {
+    const path = await downloader.download()
+    signal.throwIfAborted()
+    return path
+  } catch (error) {
+    signal.throwIfAborted()
+    throw error
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+    await (cancelling as Promise<void> | null)?.catch(() => {})
+  }
 }
