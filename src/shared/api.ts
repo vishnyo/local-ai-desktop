@@ -1,3 +1,4 @@
+import type { Chat } from './chat'
 import type { GenerateRequest, LlmEvent, ModelStatus } from './protocol'
 
 /**
@@ -16,5 +17,12 @@ export interface DesktopApi {
     onStatus(listener: (status: ModelStatus) => void): () => void
     /** Starts a fresh model process and loads the last model again (after a crash). */
     restart(): void
+  }
+  /** Saved chats, one file per chat in the app's data folder. */
+  readonly chats: {
+    /** Every chat that could be read, newest first. */
+    list(): Promise<Chat[]>
+    save(chat: Chat): Promise<void>
+    remove(id: string): Promise<void>
   }
 }

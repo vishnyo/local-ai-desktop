@@ -11,6 +11,8 @@ import {
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import llmEntry from '../llm/index?modulePath'
+import { createChatStore } from './chat-store'
+import { registerIpc } from './ipc'
 import { createLlmSupervisor } from './llm-supervisor'
 import { isAllowedNavigation, isExternalWebLink, secureWebPreferences } from './window-security'
 
@@ -64,12 +66,11 @@ void app.whenReady().then(() => {
     callback(false)
   )
 
-  // Only the app's own window may call these.
-  const fromMainWindow = (event: IpcMainInvokeEvent): boolean =>
-    event.sender === mainWindow?.webContents
-  ipcMain.handle('model:get-status', (event) => (fromMainWindow(event) ? llm.getStatus() : null))
-  ipcMain.handle('model:restart', (event) => {
-    if (fromMainWindow(event)) llm.restart()
+  registerIpc({
+    handle: (channel, listener) => ipcMain.handle(channel, listener),
+    isTrusted: (event: IpcMainInvokeEvent) => event.sender === mainWindow?.webContents,
+    chats: createChatStore(join(app.getPath('userData'), 'chats')),
+    llm
   })
 
   llm.start()
